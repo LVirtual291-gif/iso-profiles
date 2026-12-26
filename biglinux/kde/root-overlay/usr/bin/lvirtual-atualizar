@@ -1,0 +1,64 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# LVirtual291: mostra o risco de cada atualização antes de instalar.
+set -uo pipefail
+
+# Lê "pacote versão_atual -> versão_nova" e imprime "nível|pacote|atual|nova".
+classificar() {
+    local pkg old seta new nivel
+    while read -r pkg old seta new; do
+        [[ "$seta" == "->" ]] || continue
+        case "$pkg" in
+            linux|linux[0-9]*|linux-big*|linux-lts*|linux-firmware*|*nvidia*|grub|grub-*|systemd|systemd-libs|glibc|mkinitcpio*|pacman|filesystem|cryptsetup|btrfs-progs|shim*|*-ucode)
+                nivel=1 ;;
+            mesa|mesa-*|lib32-mesa*|vulkan-*|plasma-*|kwin|qt6-*|pipewire*|wireplumber|networkmanager|xorg-*|bluez*|docker|freerdp)
+                nivel=2 ;;
+            *)
+                nivel=3
+                # Mudança de versão principal (ex.: 1.x para 2.x) merece atenção.
+                a=${old#*:}; b=${new#*:}
+                [[ "${a%%[.-]*}" != "${b%%[.-]*}" ]] && nivel=2 ;;
+        esac
+        echo "$nivel|$pkg|$old|$new"
+    done | sort -t'|' -k1,1n -k2,2
+}
+
+mostrar() {
+    local n p o v atual=0
+    while IFS='|' read -r n p o v; do
+        if [[ $n != "$atual" ]]; then
+            atual=$n
+            case $n in
+                1) printf '\n\e[1;31mRISCO ALTO\e[0m: partes essenciais (inicialização, kernel, vídeo NVIDIA)\n' ;;
+                2) printf '\n\e[1;33mRISCO MÉDIO\e[0m: área de trabalho, som, rede ou mudança grande de versão\n' ;;
+                3) printf '\n\e[1;32mRISCO BAIXO\e[0m: programas e bibliotecas comuns\n' ;;
+            esac
+        fi
+        printf '  %-32s %s -> %s\n' "$p" "$o" "$v"
+    done
+}
+
+echo "Procurando atualizações..."
+lista=$(checkupdates); rc=$?
+# checkupdates: 0 = há atualizações, 2 = nenhuma, outro = erro.
+if (( rc != 0 && rc != 2 )); then
+    echo "Não foi possível consultar. Verifique a internet."; exit 1
+fi
+flat=$(command -v flatpak >/dev/null && flatpak remote-ls --updates --columns=name 2>/dev/null)
+
+if [[ -z "$lista" && -z "$flat" ]]; then
+    echo "O sistema está atualizado."; exit 0
+fi
+[[ -n "$lista" ]] && classificar <<<"$lista" | mostrar
+[[ -n "$flat" ]] && printf '\nAplicativos Flatpak (isolados do sistema):\n%s\n' "$flat"
+
+if [[ -n "$lista" ]] && classificar <<<"$lista" | grep -q '^1|'; then
+    printf '\nHá itens de risco alto. Faça backup dos arquivos importantes e não desligue durante a atualização.\n'
+fi
+printf '\nAs atualizações do sistema são instaladas todas juntas; instalar só algumas pode quebrar o sistema.\n'
+read -rp "Atualizar agora? (s/N) " r
+[[ "$r" == [sS] ]] || exit 0
+if [[ -n "$lista" ]]; then
+    sudo pacman -Syu || { echo "A atualização do sistema falhou."; exit 1; }
+fi
+[[ -n "$flat" ]] && flatpak update
