@@ -79,3 +79,8 @@ grep -qx 'displaymanager="plasmalogin"' biglinux/kde/profile.conf
 # the one that keeps systemd.unit and checksum off the installed kernel line.
 sed -i 's/^biglinux-livecd>=.*/biglinux-livecd>=26.11.30-2013/' biglinux/kde/Packages-Live
 grep -qx 'biglinux-livecd>=26.11.30-2013' biglinux/kde/Packages-Live
+
+# LVirtual291: assistente do Windows 11, presente no sistema instalado.
+cp -r sources/editions/kde/overlays/root/. biglinux/kde/root-overlay/
+chmod 755 biglinux/kde/root-overlay/usr/bin/lvirtual-windows
+chmod 755 biglinux/kde/root-overlay/usr/bin/lvirtual-atualizar

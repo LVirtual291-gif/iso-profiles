@@ -1212,7 +1212,7 @@ collect_output() {
     # xivastudio is its own product rather than a BigLinux flavour. Anything
     # else has its edition inserted as a segment.
     case "$EDITION" in
-        kde) product="$DISTRONAME"; flavour="" ;;
+        kde) product="lvirtual291"; flavour="" ;;
         xivastudio) product="xivastudio"; flavour="" ;;
         *) product="$DISTRONAME"; flavour="_${EDITION}" ;;
     esac

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Windows 11 (LVirtual291)
+Comment=Instalar e configurar o Windows 11 em máquina virtual
+Exec=konsole --hold -e /usr/bin/lvirtual-windows
+Icon=computer
+Categories=System;

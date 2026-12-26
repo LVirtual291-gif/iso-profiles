@@ -3,3 +3,27 @@
 # big-recovery comes with big-grub-config.
 big-recovery
 big-grub-config
+
+## LVirtual291: jogos (equivalente ao Gurim Jogos)
+gamemode
+mangohud
+gamescope
+goverlay
+lact
+## LVirtual291: segurança e saúde do computador (Gurim Segurança)
+plasma-firewall
+plasma-disks
+gsmartcontrol
+## LVirtual291: música, rádios e criação de conteúdo
+strawberry
+shortwave
+obs-studio
+kdenlive
+## LVirtual291: Windows 11 em máquina virtual (WinApps)
+docker
+docker-compose
+freerdp
+dialog
+openbsd-netcat
+git
+libnotify

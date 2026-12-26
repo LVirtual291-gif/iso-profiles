@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Atualizador LVirtual291
+Comment=Ver o risco das atualizações antes de instalar
+Exec=konsole --hold -e /usr/bin/lvirtual-atualizar
+Icon=system-software-update
+Categories=System;

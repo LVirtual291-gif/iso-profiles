@@ -1,0 +1,104 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# LVirtual291: instala o Windows 11 Pro em máquina virtual (dockur/windows + WinApps).
+set -euo pipefail
+
+CONF="$HOME/.config/winapps"
+COMPOSE="$CONF/compose.yaml"
+SRC="$HOME/.local/bin/winapps-src"
+TITULO="Windows 11 (LVirtual291)"
+
+erro()  { kdialog --title "$TITULO" --error "$1"; exit 1; }
+aviso() { kdialog --title "$TITULO" --msgbox "$1"; }
+
+[[ $EUID -ne 0 ]] || erro "Abra como usuário normal, não como root."
+[[ -d /run/miso ]] && erro "Instale o sistema no computador antes de usar o Windows."
+[[ -e /dev/kvm ]] || erro "Virtualização desligada. Ative 'Intel VT-x' ou 'AMD SVM' na BIOS."
+
+ram=$(awk '/MemTotal/ {print int($2/1048576)}' /proc/meminfo)
+(( ram >= 7 )) || erro "São necessários pelo menos 8 GB de RAM."
+
+# Prepara o Docker (pede a senha de administrador uma vez).
+if ! id -nG | grep -qw docker; then
+    if ! id -nG "$USER" | grep -qw docker; then
+        pkexec sh -c 'systemctl enable --now docker.service && usermod -aG docker "$1" && printf "ip_tables\niptable_nat\n" > /etc/modules-load.d/iptables.conf' sh "$USER" \
+            || erro "Não foi possível preparar o Docker."
+    fi
+    aviso "Reinicie o computador e abra este assistente de novo."
+    exit 0
+fi
+docker info >/dev/null 2>&1 || erro "O Docker não está funcionando. Reinicie o computador."
+
+mkdir -p "$CONF" "$HOME/Windows-Compartilhado"
+
+if [[ ! -f "$COMPOSE" ]]; then
+    livre=$(df --output=avail -BG /var/lib | tail -1 | tr -dc '0-9')
+    (( livre >= 80 )) || erro "São necessários 80 GB livres no disco do Linux. Há ${livre} GB."
+
+    usuario=$(kdialog --title "$TITULO" --inputbox "Nome de usuário do Windows (só letras):" "usuario") || exit 0
+    [[ "$usuario" =~ ^[A-Za-z]{2,20}$ ]] || erro "Use de 2 a 20 letras, sem espaços."
+    senha=$(kdialog --title "$TITULO" --password "Crie uma senha (8 ou mais letras e números):") || exit 0
+    [[ "$senha" =~ ^[A-Za-z0-9]{8,}$ ]] || erro "A senha precisa de 8 ou mais letras e números."
+
+    mem=4G; (( ram >= 15 )) && mem=6G
+    cpus=$(( $(nproc) / 2 )); (( cpus >= 2 )) || cpus=2
+
+    cp -r /usr/share/lvirtual/oem "$CONF/"
+    umask 077
+    cat > "$COMPOSE" <<YAML
+name: "winapps"
+volumes:
+  data:
+services:
+  windows:
+    image: ghcr.io/dockur/windows:latest
+    container_name: WinApps
+    environment:
+      VERSION: "11"
+      LANGUAGE: "Portuguese"
+      RAM_SIZE: "$mem"
+      CPU_CORES: "$cpus"
+      DISK_SIZE: "64G"
+      USERNAME: "$usuario"
+      PASSWORD: "$senha"
+    ports:
+      - "127.0.0.1:8006:8006"
+      - "127.0.0.1:3389:3389/tcp"
+      - "127.0.0.1:3389:3389/udp"
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    stop_grace_period: 120s
+    restart: unless-stopped
+    volumes:
+      - data:/storage
+      - $HOME/Windows-Compartilhado:/shared
+      - ./oem:/oem
+    devices:
+      - /dev/kvm
+      - /dev/net/tun
+YAML
+    cat > "$CONF/winapps.conf" <<CONFEOF
+RDP_USER="$usuario"
+RDP_PASS="$senha"
+RDP_IP="127.0.0.1"
+WAFLAVOR="docker"
+AUTOPAUSE="on"
+AUTOPAUSE_TIME="300"
+CONFEOF
+    chmod 600 "$COMPOSE" "$CONF/winapps.conf"
+fi
+
+docker compose --file "$COMPOSE" up -d || erro "Falha ao iniciar a máquina virtual."
+xdg-open http://127.0.0.1:8006 >/dev/null 2>&1 || true
+
+kdialog --title "$TITULO" --yesno "O Windows está sendo baixado e instalado (pode demorar bastante).
+Acompanhe no navegador.
+
+Instale dentro do Windows os programas que quiser (Office etc.).
+
+A área de trabalho do Windows já apareceu e você quer colocar os programas no menu do Linux agora?" || exit 0
+
+# Baixa o WinApps (o setup.sh dele sempre atualiza para a versão mais recente).
+[[ -d "$SRC" ]] || git clone https://github.com/winapps-org/winapps.git "$SRC"
+bash "$SRC/setup.sh" --user
